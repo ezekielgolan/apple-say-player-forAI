@@ -47,3 +47,7 @@ When the user asks for something to be read aloud on their Mac:
 
 - The player listens only on `127.0.0.1` and ignores control requests from other web pages.
 - It keeps running until you run `--quit` or restart the Mac.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

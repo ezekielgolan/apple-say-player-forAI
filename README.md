@@ -1,6 +1,6 @@
 # apple-say-player-forAI
 
-A small read-aloud player for macOS, built so an AI assistant (or you) can speak text through the Mac's built-in `say` voice and you can control it with **Play**, **Pause** and **Stop** buttons.
+A small read-aloud player for macOS, built so an AI assistant (or you) can speak text through the Mac's built-in `say` voice and you can control it with **Play**, **Pause** and **Stop** buttons and bookmark sentences as you listen.
 
 One Python file, no dependencies beyond the Python 3 and `say` that macOS already provides.
 
@@ -27,11 +27,19 @@ pbpaste | python3 ~/apple-say-player/readaloud.py -      # read the clipboard
 python3 ~/apple-say-player/readaloud.py --pause          # also --play, --stop, --status, --quit
 ```
 
-The control page opens at <http://127.0.0.1:8765>. Add `--no-browser` to skip opening it.
+The control page opens at <http://127.0.0.1:8765>. Add `--no-browser` to skip opening it. Add `--paused` to load a text without speaking yet, and `--at N` to start at sentence N.
 
 - **Pause** resumes from the start of the sentence it interrupted.
 - **Stop** returns to the beginning.
 - The space bar toggles play and pause.
+
+## Bookmarks
+
+- The bookmark button, between Back and Skip, marks the sentence being read at that moment. A bright bookmark appears beside the text box whenever a marked sentence is showing.
+- Bookmarks are listed under the controls. Click one to jump to it, **Erase** to remove it, or **Erase all** to clear them.
+- Right-click the bookmark button (or use **Export bookmarks**) to download a text file of the marked sentences.
+- Bookmarks are stored with the text in `~/.apple-say-player/bookmarks.json`, so they return whenever the same text is loaded again.
+- From the command line: `--bookmark` marks the current sentence and `--export` prints the marked sentences.
 
 ## For AI assistants
 

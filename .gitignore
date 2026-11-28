@@ -1,0 +1,4 @@
+__pycache__/
+last-reading.txt
+*.log
+.DS_Store

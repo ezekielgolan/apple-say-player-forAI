@@ -137,14 +137,22 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(answering ? "Answer from \(st["source"] as? String ?? "")"
                       : (st["title"] as? String ?? "Nothing loaded"), nil)
         if n > 0 {
-            add("Sentence \(i) of \(n), about \(st["minutes_left"] as? Double ?? 0) min left", nil)
+            let secs = st["seconds_left"] as? Int ?? 0
+            let left = secs < 60 ? "about \(secs) sec left"
+                                 : "about \(Int((st["minutes_left"] as? Double ?? 0).rounded())) min left"
+            add("Sentence \(i) of \(n), \(left)", nil)
         }
         if let s = st["sentence"] as? String, !s.isEmpty {
             add(wrap(s), nil)
         }
         menu.addItem(.separator())
 
-        add(playing ? "Pause" : "Play", #selector(playPause), key: " ")
+        // With answers held back, Play hears them first and the document is one press
+        // further on, so the row has to say which it will do.
+        let answersFirst = !answering && !playing && pending > 0 && (st["hold"] as? Bool ?? false)
+        add(playing ? "Pause"
+                    : (answersFirst ? "Play the answer\(pending == 1 ? "" : "s") waiting" : "Play"),
+            #selector(playPause), key: "p")
         add("Stop", #selector(stop))
         add("Back one sentence", #selector(back), key: "[")
         add("Skip one sentence", #selector(fwd), key: "]")

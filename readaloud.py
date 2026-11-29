@@ -144,6 +144,7 @@ class Player:
         self.watchwords, self.watch = load_watchwords(), {}
         self.cur, self.queue, self.apaused = None, [], False   # the answer lane
         self.return_to, self.pending_gap, self.seq = 0, 0.0, 0
+        self.let_through = False   # play the answers that are waiting, without ending hold
         st = load_store().get("settings", {})
         self.settings = dict(DEFAULTS)
         for k in self.settings:
@@ -195,10 +196,21 @@ class Player:
         with self.lock:
             if self.cur is not None:
                 self.apaused = False
-            else:
-                if self.idx >= len(self.sentences):
-                    self.idx = 0
-                self.playing = bool(self.sentences)
+                return
+            # With answers held back, Play means "play what is waiting for me". The
+            # document is one press further on; reaching for Play and being given the
+            # document instead is the wrong answer to an obvious gesture.
+            if self.queue and self.hold:
+                self.let_through = True
+                return
+            if self.idx >= len(self.sentences):
+                self.idx = 0
+            self.playing = bool(self.sentences)
+
+    def release_once(self):
+        """Speak what is waiting, and go on holding whatever arrives next."""
+        with self.lock:
+            self.let_through = True
 
     def pause(self):
         with self.lock:
@@ -210,7 +222,14 @@ class Player:
 
     def stop(self):
         with self.lock:
-            self.cur, self.queue, self.apaused = None, [], False
+            # Stop means stop talking and put the document back to the start. It must
+            # not throw away an answer that has not been heard, so one being spoken
+            # goes back to the front of the queue rather than being discarded.
+            if self.cur is not None:
+                self.cur["idx"] = 0
+                self.queue.insert(0, self.cur)
+                self.cur = None
+            self.apaused = False
             self.playing = False
             self._kill()
             self.idx = 0
@@ -351,6 +370,7 @@ class Player:
                 "playing": (not self.apaused) if a is not None else self.playing,
                 "rate": self.rate, "sentence": sentence, "next": nxt,
                 "minutes_left": round(left / max(self.rate, 1), 1),
+                "seconds_left": int(round(left / max(self.rate, 1) * 60)),
                 "lane": "answer" if a is not None else "reading",
                 "source": a["source"] if a is not None else "",
                 "reading_idx": self.idx, "reading_total": n,
@@ -381,10 +401,12 @@ class Player:
             self.cur, self.idx = None, self.return_to      # answer done, go back
             self.pending_gap = a["gap_after"]
             return None
-        if self.queue and not self.hold and not self.apaused:
+        if self.queue and (not self.hold or self.let_through) and not self.apaused:
             item = self.queue[0]
             if not (item["mode"] == "queue" and self.playing):
                 self.queue.pop(0)
+                if not self.queue:
+                    self.let_through = False      # back to holding once these are heard
                 self.cur, self.return_to = item, self.idx
                 return ("answer", item["spoken"][0] if item["spoken"] else "",
                         self.gen, max(gap, item["gap_before"]))
@@ -555,10 +577,10 @@ function poll(){return fetch('/state').then(r=>r.json()).then(d=>{s=d;const ans=
  $('next').textContent=d.next?'Next: '+d.next:'';$('bar').max=Math.max(d.total-1,0);if(!drag)$('bar').value=d.idx;
  $('bar').disabled=ans;$('mark').disabled=ans;
  $('pos').textContent=d.total?((ans?'Answer, sentence ':'Sentence ')+Math.min(d.idx+1,d.total)+' of '+d.total):'';
- $('left').textContent=d.total?('about '+d.minutes_left+' min left'):'';
+ $('left').textContent=d.total?('about '+(d.seconds_left<60?d.seconds_left+' sec':d.minutes_left+' min')+' left'):'';
  const waiting=d.pending>0;$('pend').classList.toggle('show',waiting||ans);
  $('pendtxt').textContent=ans?('Speaking an answer. The reading waits at sentence '+(d.reading_idx+1)+'.')
-   :(d.pending+' answer'+(d.pending===1?'':'s')+' waiting'+(d.hold?' (held)':''));
+   :(d.pending+' answer'+(d.pending===1?'':'s')+' waiting'+(d.hold?' — Play hears them; Play again resumes the reading':''));
  $('rel').style.display=waiting&&!ans?'block':'none';
  const wh=(d.watch_here||[]).length,wt=d.watch_total||0;
  $('watchrow').classList.toggle('show',!ans&&wt>0);
@@ -637,7 +659,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/reloadrules": PLAYER.reload_rules()
             elif path == "/skipanswer": PLAYER.skip_answer()
             elif path == "/dropanswers": PLAYER.drop_answers()
-            elif path == "/release": PLAYER.set_hold(False)
+            elif path == "/release": PLAYER.release_once()
             elif path == "/tryrule":
                 text = (self._body().get("text") or "").strip()
                 out = apply_rules([text])[0] if text else ""

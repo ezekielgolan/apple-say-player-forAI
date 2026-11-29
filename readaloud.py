@@ -236,12 +236,10 @@ class Player:
 
     def seek(self, i):
         with self.lock:
-            self._kill()
             if self.cur is not None:
-                n = len(self.cur["spoken"])
-                self.cur["idx"] = max(0, min(int(i), max(n - 1, 0)))
-            else:
-                self.idx = max(0, min(int(i), max(len(self.sentences) - 1, 0)))
+                return          # an answer is one utterance; there is nothing to seek in
+            self._kill()
+            self.idx = max(0, min(int(i), max(len(self.sentences) - 1, 0)))
 
     def set_rate(self, r):
         with self.lock:
@@ -263,11 +261,16 @@ class Player:
             return
         parts = split_sentences(text) or [text]
         spoken = apply_rules(parts, fix)
+        # An answer is spoken as ONE utterance. Starting a voice process costs about half
+        # a second, which between every sentence of a short reply is most of the silence
+        # you hear; handing the whole thing over at once gives the voice its own phrasing
+        # back, the way it was before this player existed. The reading lane stays
+        # sentence by sentence, because that is what pays for its position and bookmarks.
         with self.lock:
             mode = mode if mode in MODES else self.settings["mode"]
             self.seq += 1
             item = {"id": self.seq, "source": source or "answer", "mode": mode,
-                    "sentences": parts, "spoken": spoken, "idx": 0,
+                    "show": " ".join(parts), "say": " ".join(spoken), "idx": 0,
                     "gap_before": self.settings["gap_before"] if gap_before is None else float(gap_before),
                     "gap_after": self.settings["gap_after"] if gap_after is None else float(gap_after)}
             self.queue.append(item)
@@ -356,10 +359,10 @@ class Player:
         with self.lock:
             n, a = len(self.sentences), self.cur
             if a is not None:
-                i, total = a["idx"], len(a["sentences"])
-                sentence = a["sentences"][i] if i < total else ""
-                nxt = a["sentences"][i + 1] if i + 1 < total else ""
-                left = sum(len(s.split()) for s in a["sentences"][i:])
+                i, total = a["idx"], 1          # one utterance, not a list of sentences
+                sentence = a["show"] if i < 1 else ""
+                nxt = ""
+                left = len(a["show"].split()) if i < 1 else 0
             else:
                 i, total = self.idx, n
                 sentence = self.sentences[i] if i < n else ""
@@ -396,8 +399,8 @@ class Player:
             if self.apaused:
                 self.pending_gap = gap
                 return None
-            if a["idx"] < len(a["spoken"]):
-                return ("answer", a["spoken"][a["idx"]], self.gen, gap)
+            if a["idx"] < 1:
+                return ("answer", a["say"], self.gen, gap)
             self.cur, self.idx = None, self.return_to      # answer done, go back
             self.pending_gap = a["gap_after"]
             return None
@@ -408,8 +411,7 @@ class Player:
                 if not self.queue:
                     self.let_through = False      # back to holding once these are heard
                 self.cur, self.return_to = item, self.idx
-                return ("answer", item["spoken"][0] if item["spoken"] else "",
-                        self.gen, max(gap, item["gap_before"]))
+                return ("answer", item["say"], self.gen, max(gap, item["gap_before"]))
         if self.playing and self.idx < len(self.spoken):
             return ("reading", self.spoken[self.idx], self.gen, gap)
         self.pending_gap = gap

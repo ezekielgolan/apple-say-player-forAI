@@ -140,7 +140,8 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let secs = st["seconds_left"] as? Int ?? 0
             let left = secs < 60 ? "about \(secs) sec left"
                                  : "about \(Int((st["minutes_left"] as? Double ?? 0).rounded())) min left"
-            add("Sentence \(i) of \(n), \(left)", nil)
+            // An answer is one utterance, so it has no sentence number to report.
+            add(answering ? left : "Sentence \(i) of \(n), \(left)", nil)
         }
         if let s = st["sentence"] as? String, !s.isEmpty {
             add(wrap(s), nil)
@@ -154,8 +155,10 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     : (answersFirst ? "Play the answer\(pending == 1 ? "" : "s") waiting" : "Play"),
             #selector(playPause), key: "p")
         add("Stop", #selector(stop))
-        add("Back one sentence", #selector(back), key: "[")
-        add("Skip one sentence", #selector(fwd), key: "]")
+        if !answering {
+            add("Back one sentence", #selector(back), key: "[")
+            add("Skip one sentence", #selector(fwd), key: "]")
+        }
 
         if !answering {
             menu.addItem(.separator())

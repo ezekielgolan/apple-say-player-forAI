@@ -14,8 +14,8 @@ and a second request talks over the first. This player fixes both:
 
 - A local control page with Play, Pause and Stop, plus back/skip by sentence, a position
   slider and speed.
-- Only one reading at a time. Loading a new text replaces the current one, and starting
-  the player clears any stray `say` voice.
+- **The player owns the voice.** Everything that wants to speak posts to it, so two
+  readings never overlap and nothing is cut off mid-word.
 
 ## Install
 
@@ -32,15 +32,49 @@ This puts `readaloud.py` in `~/apple-say-player`. To install elsewhere, download
 python3 ~/apple-say-player/readaloud.py notes.txt        # read a file
 pbpaste | python3 ~/apple-say-player/readaloud.py -      # read the clipboard
 python3 ~/apple-say-player/readaloud.py --pause          # also --play, --stop, --status, --quit
+python3 ~/apple-say-player/readaloud.py --say "Build finished."   # speak without disturbing the reading
 ```
 
 The control page opens at <http://127.0.0.1:8765>. Add `--no-browser` to skip opening it,
 `--paused` to load a text without speaking yet, `--at N` to start at sentence N,
 `--port N` to run a second player beside an existing one.
 
-- **Pause** resumes from the start of the sentence it interrupted.
-- **Stop** returns to the beginning.
+- **Pause** and **Stop** act on whatever is speaking. Pause resumes from the start of the
+  sentence it interrupted; Stop returns the reading to the beginning.
 - The space bar toggles play and pause.
+
+## Two lanes: the reading and the answers
+
+The **reading lane** holds a long document, with its position, its bookmarks and the
+controls above.
+
+The **answer lane** holds short utterances that arrive while you are reading — from an
+assistant finishing a turn, from `--say`, from anything that can post. An answer never
+loads over the document. The player remembers which sentence the reading was on, speaks
+the answer, and goes back to exactly that sentence.
+
+```sh
+curl -H 'X-ReadAloud: 1' -H 'Content-Type: application/json' \
+     -d '{"text":"The build is green.","source":"ci"}' \
+     http://127.0.0.1:8765/speak
+```
+
+Under **Answers & timing** on the page you choose what happens when one arrives, and the
+choice is remembered:
+
+| Setting | What it does |
+| --- | --- |
+| Interrupt at once | Cuts the sentence being read and speaks immediately. |
+| Finish the sentence first | Waits for the current sentence to end, then speaks. The default. |
+| Wait until the reading stops | Holds the answer back until you pause or the document ends. |
+| Hold until I press Hear it | Never speaks on its own; a badge says how many are waiting. |
+
+Plus a silence before an answer and a silence after it, in seconds, before the reading
+picks up again. Several answers queue and are spoken in turn, each labelled with where it
+came from, and **Skip** drops the one being spoken.
+
+An interrupted sentence is never counted as heard: the reading resumes at the sentence it
+was cut off in, not the one after.
 
 ## Pronunciation rules
 
@@ -56,9 +90,12 @@ the text is spoken as written rather than mismatched.
 The page keeps showing the true sentence. Only the voice gets the respelling, so what you
 read on screen, and what your bookmarks are keyed to, are untouched by any rule you add.
 
+The rules apply to both lanes, so a document you load yourself is pronounced exactly like
+an answer from an assistant.
+
 Under **Pronunciation rules** on the page: **Reload rules** re-reads the file and respeaks
 the loaded document from where you are, with no restart and no lost place, and a box lets
-you type a phrase and see what the rules make of it.
+you type a phrase and either see what the rules make of it or hear it.
 
 A rules script may also declare the words it knows it cannot yet decide:
 
@@ -80,8 +117,7 @@ which are just noise and should come off the list.
 - Right-click the bookmark button (or use **Export bookmarks**) to download a text file of
   the marked sentences.
 - Bookmarks are stored with the text in `~/.apple-say-player/bookmarks.json`, so they
-  return whenever the same text is loaded again. They are keyed to the text as written, so
-  adding a pronunciation rule never loses them.
+  return whenever the same text is loaded again.
 - From the command line: `--bookmark` marks the current sentence and `--export` prints the
   marked sentences.
 
@@ -95,10 +131,18 @@ When the user asks for something to be read aloud on their Mac:
    separate paragraphs.
 3. Start it detached so it outlives your command:
    `nohup python3 readaloud.py FILE.txt >/dev/null 2>&1 &`
-4. Never call `say` directly while the player is in use; load the new text into the player
-   instead.
+4. **Never call `say` directly while the player is in use.** Load a document with `/load`,
+   and say anything short by posting it to `/speak` so it does not replace what is loaded.
 5. Use `--status` to see the position and `--pause`, `--play`, `--stop` if the user asks you
    to control it.
+
+### Speaking the end of every turn
+
+To have an assistant's replies spoken without them cutting each other off, give its
+end-of-turn hook one job: post the text to `/speak` and fall back to `say` if the player is
+not running. The player then applies the rules and the timing. A one-off pronunciation fix
+for a single utterance can ride along as `"fix"`, lines of `phrase => spoken phrase`, which
+is handed to the rules script as `SAY_FIX` for that utterance only.
 
 ## Notes
 

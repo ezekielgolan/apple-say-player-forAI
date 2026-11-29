@@ -14,7 +14,7 @@ if ! command -v swiftc >/dev/null 2>&1; then
   exit 1
 fi
 
-swiftc -O ReadAloudBar.swift -o ReadAloudBar
+swiftc -O ReadAloudBar.swift Icon.swift -o ReadAloudBar
 echo "Built $(pwd)/ReadAloudBar"
 
 ./ReadAloudBar --selftest || true

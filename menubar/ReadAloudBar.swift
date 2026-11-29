@@ -4,7 +4,7 @@
 // control for it, the same one the web page is. Nothing here keeps state: it asks the
 // player what is happening and shows that.
 //
-// Build:  swiftc -O ReadAloudBar.swift -o ReadAloudBar
+// Build:  swiftc -O ReadAloudBar.swift Icon.swift -o ReadAloudBar
 // Run:    ./ReadAloudBar            (add READALOUD_PORT=8766 to point at another player)
 // Check:  ./ReadAloudBar --selftest (one request, prints what it found, no menu bar)
 
@@ -97,16 +97,23 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // ---- the icon ----
     func draw() {
         guard let b = item.button else { return }
-        let name: String
-        if !up { name = "speaker.slash" }
-        else if st["lane"] as? String == "answer" { name = "quote.bubble.fill" }
-        else if st["playing"] as? Bool == true { name = "speaker.wave.2.fill" }
-        else if (st["pending"] as? Int ?? 0) > 0 { name = "bell.badge" }
-        else { name = "speaker" }
-        let img = NSImage(systemSymbolName: name, accessibilityDescription: "Read Aloud")
+        let img: NSImage?
+        if !up { img = symbol("speaker.slash") }
+        else if st["lane"] as? String == "answer" { img = symbol("quote.bubble.fill") }
+        else if st["playing"] as? Bool == true { img = symbol("speaker.wave.2.fill") }
+        else if (st["pending"] as? Int ?? 0) > 0 {
+            // The one state the system has no symbol for: a bell says something is
+            // waiting, and the burst inside it says who it is waiting from.
+            img = BellIcon.image(size: 18)
+        }
+        else { img = symbol("speaker") }
         img?.isTemplate = true
         b.image = img
         b.toolTip = up ? tooltip() : "Read Aloud - the player is not running"
+    }
+
+    func symbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: "Read Aloud")
     }
 
     func tooltip() -> String {
@@ -248,24 +255,34 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 // MARK: - start
 
-if CommandLine.arguments.contains("--selftest") {
-    let sem = DispatchSemaphore(value: 0)
-    Player.get("/state") { o in
-        if let o = o {
-            let lane = o["lane"] as? String ?? "?"
-            let i = (o["idx"] as? Int ?? 0) + 1, n = o["total"] as? Int ?? 0
-            print("player answered: lane=\(lane) sentence \(i) of \(n) "
-                  + "playing=\(o["playing"] as? Bool ?? false) rules=\(o["rules"] as? String ?? "none")")
-        } else {
-            print("no player answered on \(BASE)")
-        }
-        sem.signal()
-    }
-    _ = sem.wait(timeout: .now() + 4)
-    exit(0)
-}
+// The entry point is written out rather than left as loose statements at the bottom of
+// the file, because the program is now two files and only a file called main.swift may
+// carry loose statements.
+@main
+struct ReadAloudBarApp {
+    /// The delegate is held weakly by NSApplication, so it is kept alive here.
+    static let bar = Bar()
 
-let app = NSApplication.shared
-let bar = Bar()
-app.delegate = bar
-app.run()
+    static func main() {
+        if CommandLine.arguments.contains("--selftest") { selftest(); exit(0) }
+        let app = NSApplication.shared
+        app.delegate = bar
+        app.run()
+    }
+
+    static func selftest() {
+        let sem = DispatchSemaphore(value: 0)
+        Player.get("/state") { o in
+            if let o = o {
+                let lane = o["lane"] as? String ?? "?"
+                let i = (o["idx"] as? Int ?? 0) + 1, n = o["total"] as? Int ?? 0
+                print("player answered: lane=\(lane) sentence \(i) of \(n) "
+                      + "playing=\(o["playing"] as? Bool ?? false) rules=\(o["rules"] as? String ?? "none")")
+            } else {
+                print("no player answered on \(BASE)")
+            }
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + 4)
+    }
+}

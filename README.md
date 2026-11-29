@@ -108,6 +108,25 @@ find the cases by listening instead of by guessing. It also names the commonest 
 the text you have loaded, which is the quickest way to see which are worth a rule and
 which are just noise and should come off the list.
 
+## The menu bar control
+
+The web page is one remote control for the player; `menubar/` is another, and it does not
+need a browser at all.
+
+```sh
+cd menubar && ./build.sh --run
+```
+
+One Swift file, compiled by the Xcode command line tools, no project and nothing to fetch.
+A speaker appears in the menu bar: filled while something is being spoken, a quote bubble
+while an answer is speaking, a bell when answers are waiting, crossed out when no player
+is running. The menu shows what is being spoken and carries Play, Pause, Stop, back and
+skip, bookmark, the next unsettled word, hold answers, reload rules, and a way to open the
+full page. It holds no state of its own — it asks the player a second at a time — so the
+page, the menu bar and the command line can all be in use at once without disagreeing.
+
+`menubar/login-item.plist` starts it at every login; the comment at its top says how.
+
 ## Bookmarks
 
 - The bookmark button, between Back and Skip, marks the sentence being read at that moment.

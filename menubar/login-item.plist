@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Starts the Read Aloud menu bar control at login.
+
+     Edit the path below to where ReadAloudBar actually sits, then:
+
+       cp login-item.plist ~/Library/LaunchAgents/com.readaloud.bar.plist
+       launchctl load ~/Library/LaunchAgents/com.readaloud.bar.plist
+
+     To stop it starting at login:
+
+       launchctl unload ~/Library/LaunchAgents/com.readaloud.bar.plist
+
+     This starts the menu bar control only, not the player. The control shows a crossed
+     out speaker while no player is running, which is harmless.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.readaloud.bar</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/CHANGE-ME/apple-say-player/menubar/ReadAloudBar</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <false/>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+</dict>
+</plist>

@@ -14,6 +14,17 @@ import Foundation
 let PORT = ProcessInfo.processInfo.environment["READALOUD_PORT"] ?? "8765"
 let BASE = "http://127.0.0.1:\(PORT)"
 
+/// What to do with an answer that arrives while a document is being read. These are the
+/// player's four modes, in the page's order and in the page's words, so that the menu and
+/// the page cannot disagree about what the setting is called. Holding is the fourth of
+/// them, not a switch beside them: that is how the player itself stores it.
+let MODES: [(value: String, label: String)] = [
+    ("interrupt", "Interrupt at once"),
+    ("polite",    "Finish the sentence first"),
+    ("queue",     "Wait until the reading stops"),
+    ("hold",      "Hold until I ask for them"),
+]
+
 // MARK: - talking to the player
 
 enum Player {
@@ -185,27 +196,31 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if pending > 0 { add("\(pending) answer\(pending == 1 ? "" : "s") waiting", #selector(releaseAnswers)) }
         }
 
+        // The same one choice the page offers, with the same wording. It was two rows
+        // here before — a tick that looked like a switch, and a line of prose — and the
+        // tick sent "speak what is waiting", which leaves the holding in place. So the
+        // row never appeared to do anything. One list of four, ticked, cannot misread.
         menu.addItem(.separator())
         let hold = st["hold"] as? Bool ?? false
-        let m = add(hold ? "Holding answers" : "Hold answers until I ask", #selector(toggleHold), key: "h")
-        m?.state = hold ? .on : .off
         let settings = st["settings"] as? [String: Any] ?? [:]
-        add("When one arrives: \(arrival(settings, hold))", nil)
+        let current = hold ? "hold" : (settings["mode"] as? String ?? "polite")
+        let arrival = NSMenuItem(title: "When an answer arrives", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        for m in MODES {
+            let it = NSMenuItem(title: m.label, action: #selector(setMode(_:)), keyEquivalent: "")
+            it.target = self
+            it.representedObject = m.value
+            it.state = m.value == current ? .on : .off
+            sub.addItem(it)
+        }
+        arrival.submenu = sub
+        menu.addItem(arrival)
 
         menu.addItem(.separator())
         add("Reload pronunciation rules", #selector(reloadRules), key: "r")
         add("Open the full page", #selector(openPage), key: "o")
         menu.addItem(.separator())
         add("Quit this menu bar item", #selector(quitBar), key: "q")
-    }
-
-    func arrival(_ s: [String: Any], _ hold: Bool) -> String {
-        if hold { return "hold until asked" }
-        switch s["mode"] as? String ?? "" {
-        case "interrupt": return "interrupt at once"
-        case "queue":     return "wait for the reading to stop"
-        default:          return "finish the sentence first"
-        }
     }
 
     /// Menu rows do not wrap, so a long sentence is cut rather than pushed off the screen.
@@ -239,10 +254,12 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func releaseAnswers() { Player.post("/release", body: nil, after) }
     @objc func reloadRules()  { Player.post("/reloadrules", body: nil, after) }
     @objc func nextWatch()    { Player.post("/nextwatch?i=\(st["idx"] as? Int ?? 0)", body: nil, after) }
-    @objc func toggleHold()   {
-        let hold = st["hold"] as? Bool ?? false
-        if hold { Player.post("/release", body: nil, after) }
-        else { Player.post("/settings", body: ["mode": "hold"], after) }
+    /// The page's own call: the mode goes to the player, which turns holding on for
+    /// "hold" and off for any of the other three. Hearing what is already waiting is a
+    /// separate thing, and it has its own row.
+    @objc func setMode(_ sender: NSMenuItem) {
+        guard let mode = sender.representedObject as? String else { return }
+        Player.post("/settings", body: ["mode": mode], after)
     }
     @objc func bookmark() {
         let marked = st["bookmarked"] as? Bool ?? false
